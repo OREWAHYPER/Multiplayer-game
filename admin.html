@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>HYPER STRIKE // ADMIN CONTROL</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script><style>
+:root{--bg:#070814;--panel:#101329;--line:#34245d;--cyan:#28e7ff;--pink:#ff2d78;--violet:#8d45ff;--text:#f3f4ff;--muted:#a7a9c8}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(circle at 20% 0%,#241044 0,transparent 38%),radial-gradient(circle at 90% 100%,#08243a 0,transparent 40%),var(--bg);color:var(--text);font-family:system-ui,Segoe UI,Arial,sans-serif}
+body{padding:14px}.wrap{max-width:1200px;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.logo{font-weight:1000;font-size:clamp(22px,4vw,34px);letter-spacing:1px;font-style:italic}.logo span{color:var(--pink);text-shadow:0 0 18px #ff2d78}
+.pill,.panel{background:rgba(16,19,41,.88);border:1px solid var(--line);border-radius:14px;box-shadow:0 0 24px #5420a022}
+.pill{padding:8px 12px;color:var(--muted);font-size:13px}.panel{padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,button{font:inherit;border-radius:10px;padding:11px 13px;color:var(--text);background:#090c1c;border:1px solid #45346f}
+input{min-width:130px;flex:1}button{cursor:pointer;font-weight:800;background:linear-gradient(120deg,#6d1d8e,#163c8b);border-color:#8c55ff}
+button:disabled{opacity:.45;cursor:not-allowed}.danger{background:linear-gradient(120deg,#a51d4c,#541b82);border-color:var(--pink)}
+#status{color:var(--cyan);font-weight:800}.hint{color:var(--muted);font-size:12px;line-height:1.5;margin-top:8px}
+.gamebox{position:relative;border:1px solid #5a3a91;border-radius:16px;overflow:hidden;background:#080b19;box-shadow:0 0 30px #38208044}
+canvas{display:block;width:100%;height:min(68vh,680px);min-height:360px;touch-action:none}
+.hud{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;flex-wrap:wrap}
+.hud span{background:#080b1dcc;border:1px solid #4d3b80;border-radius:9px;padding:7px 10px;font-size:12px;font-weight:800}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#050614b8;text-align:center;padding:20px}
+.overlay .box{max-width:440px;background:#101329ee;border:1px solid #7849bb;border-radius:18px;padding:22px;box-shadow:0 0 35px #762dba55}
+.overlay h2{margin:0 0 8px;font-size:clamp(24px,5vw,38px);font-style:italic}.overlay p{color:var(--muted);line-height:1.5}
+.bottom{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+#players{color:var(--muted);font-size:13px;line-height:1.7}
+.touch{display:none;justify-content:space-between;align-items:end;gap:14px;margin-top:10px;touch-action:none}
+.stick{width:120px;height:120px;border-radius:50%;background:#17183acc;border:2px solid #7054b5;position:relative;touch-action:none}
+.knob{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#45eaff,#7844ff);position:absolute;left:34px;top:34px;box-shadow:0 0 18px #36dfff88}
+.actions{display:flex;gap:10px;align-items:end}.action{width:62px;height:62px;border-radius:50%;padding:0;font-size:23px;background:linear-gradient(135deg,#7d28d6,#e51d70)}
+@media(pointer:coarse),(max-width:700px){.touch{display:flex}canvas{height:56vh;min-height:320px}.panel{padding:11px}body{padding:9px}}
+</style></head>
+<body><main class="wrap">
+<header class="top"><div class="logo">HYPER <span>STRIKE</span></div><div class="pill">2D MULTIPLAYER ARENA • <span id="status">READY</span></div></header>
+
+    <div class="panel">
+      <div class="row"><input id="playerName" maxlength="16" value="HYPER / ADMIN" placeholder="Admin name"><input id="room" maxlength="16" placeholder="Room code (auto if blank)">
+        <button id="startServer" class="danger">① START LIVE SERVER</button>
+        <button id="startMatch" disabled>② START MATCH</button>
+        <button id="stopServer" disabled>STOP SERVER</button>
+        <button id="copyCode" disabled>COPY ROOM CODE</button>
+      </div>
+      <div class="hint">Admin workflow: start server → share room code → friends join → start match. Keep this tab open while playing.</div>
+      <div id="roomInfo" class="hint">No room hosted yet.</div>
+    </div>
+    
+<section class="gamebox"><canvas id="arena"></canvas><div class="hud"><span>⚡ BLASTER • 25 TAG DAMAGE</span><span id="health">HP 100</span><span>WASD / JOYSTICK • CLICK / FIRE</span></div>
+<div class="overlay" id="overlay"><div class="box"><h2 id="overlayTitle">HYPER STRIKE</h2><p id="overlayText">Loading arena...</p></div></div></section>
+<div class="touch"><div class="stick" id="stick"><div class="knob" id="knob"></div></div><div class="actions"><button class="action" id="fireBtn" aria-label="Fire">✦</button></div></div>
+<div class="bottom"><div class="pill" id="feed">Arena ready.</div><div class="pill" id="players">Controls: WASD + mouse or touch joystick + fire.</div></div>
+<div class="hint">Prototype build • Fictional energy blasters • Best played in landscape on phones.</div>
+</main><script>
+const IS_ADMIN = true;
+const $ = id => document.getElementById(id);
+const canvas=$("arena"),ctx=canvas.getContext("2d");
+const statusEl=$("status"),roomEl=$("room"),nameEl=$("playerName");
+const overlay=$("overlay"),overlayTitle=$("overlayTitle"),overlayText=$("overlayText");
+let peer=null,hostConn=null,hostReady=false,live=false,roomCode="";
+const myId=IS_ADMIN?"ADMIN":("P"+Math.random().toString(36).slice(2,8).toUpperCase());
+let myName=IS_ADMIN?"HYPER / ADMIN":"Player";
+let me={x:0.5,y:0.5,angle:0,hp:100};
+let players=new Map(),shots=[],effects=[];
+let keys={},lastMove=0,lastShot=0,mouse={x:0.5,y:0.5},stickVec={x:0,y:0};
+let lastFrame=0;
+function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);ctx.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(resize).observe(canvas);resize();
+function say(s){statusEl.textContent=s}
+function cleanRoom(s){return s.trim().toUpperCase().replace(/[^A-Z0-9-]/g,"").slice(0,16)}
+function send(packet){if(IS_ADMIN){hostHandle(packet,myId);hostBroadcast(packet)}else if(hostConn?.open){hostConn.send(packet)}}
+function hostBroadcast(packet,except=null){for(const [id,c] of connections){if(id!==except&&c.open)c.send(packet)}}
+const connections=new Map();
+function showOverlay(title,msg){overlayTitle.textContent=title;overlayText.textContent=msg;overlay.style.display="grid"}
+function hideOverlay(){overlay.style.display="none"}
+function addPlayer(id,data){players.set(id,{name:data.name||"Player",x:data.x??.5,y:data.y??.5,angle:data.angle||0,hp:data.hp??100,admin: id==="ADMIN"})}
+function updatePlayer(id,data){const p=players.get(id)||{name:data.name||"Player",hp:100};Object.assign(p,data);players.set(id,p)}
+function announce(s){$("feed").textContent=s}
+function connect(){
+ if(IS_ADMIN){alert("Use the ADMIN START SERVER button below to launch the live room.");return}
+ roomCode=cleanRoom(roomEl.value);if(!roomCode){say("Enter room code");return}
+ myName=(nameEl.value.trim()||"Player").slice(0,16);say("Connecting...");
+ peer=new Peer();
+ peer.on("open",()=>{hostConn=peer.connect("hyperstrike-"+roomCode,{reliable:true});hostConn.on("open",()=>{hostReady=true;hostConn.send({type:"join",id:myId,name:myName});say("Connected • waiting for admin");announce("Connected to room "+roomCode);});hostConn.on("data",receive);hostConn.on("close",()=>{hostReady=false;live=false;say("Host disconnected");showOverlay("SERVER OFFLINE","The admin has closed the live server.");});});
+ peer.on("error",e=>say("Connection error: "+(e.type||"check room code")));
+}
+function startAdminServer(){
+ if(!IS_ADMIN)return;
+ roomCode=cleanRoom(roomEl.value)||("HS"+Math.random().toString(36).slice(2,7).toUpperCase());roomEl.value=roomCode;
+ myName=(nameEl.value.trim()||"HYPER / ADMIN").slice(0,16);
+ say("Starting server...");
+ peer=new Peer("hyperstrike-"+roomCode);
+ peer.on("open",()=>{hostReady=true;live=false;$("startMatch").disabled=false;$("stopServer").disabled=false;$("copyCode").disabled=false;players.clear();addPlayer("ADMIN",{name:myName,x:.5,y:.5,hp:100});say("SERVER ONLINE • "+roomCode);$("roomInfo").textContent="Room code: "+roomCode;announce("Server online. Waiting for admin to start match.");showOverlay("SERVER ONLINE","Share room code "+roomCode+" with your friends. Press START MATCH when everyone is ready.");});
+ peer.on("connection",conn=>{connections.set(conn.peer,conn);conn.on("data",p=>hostHandle(p,conn.peer));conn.on("close",()=>{connections.delete(conn.peer);players.delete(conn.peer);hostBroadcast({type:"leave",id:conn.peer});});});
+ peer.on("error",e=>say("Server error: "+(e.type||"room may already exist")));
+}
+function startMatch(){
+ if(!IS_ADMIN||!hostReady){say("Start the server first");return}
+ live=true;me={x:.5,y:.5,angle:0,hp:100};addPlayer("ADMIN",{name:myName,...me});
+ const packet={type:"start",players:Array.from(players.entries())};
+ hostBroadcast(packet);say("MATCH LIVE");announce("Admin started the match. Fight!");
+ hideOverlay();
+}
+function stopServer(){
+ if(!IS_ADMIN||!peer)return;
+ hostBroadcast({type:"stop"});connections.clear();players.clear();peer.destroy();peer=null;hostReady=false;live=false;$("startMatch").disabled=true;$("stopServer").disabled=true;$("copyCode").disabled=true;say("Server offline");showOverlay("SERVER OFFLINE","Admin stopped the live server.");
+}
+function hostHandle(p,sender){
+ if(!p||!p.type)return;
+ if(p.type==="join"){
+   if(!live){const c=connections.get(sender);c?.send({type:"waiting"});addPlayer(sender,{name:p.name,x:.5,y:.5,hp:100});hostBroadcast({type:"roster",players:Array.from(players.entries())});}
+   else {addPlayer(sender,{name:p.name,x:.5,y:.5,hp:100});connections.get(sender)?.send({type:"start",players:Array.from(players.entries())});hostBroadcast({type:"roster",players:Array.from(players.entries())},sender);}
+ }else if(p.type==="move"&&live){
+   updatePlayer(sender,{x:p.x,y:p.y,angle:p.angle,name:p.name});
+   hostBroadcast({type:"move",id:sender,...p},sender);
+ }else if(p.type==="shoot"&&live){
+   const shooter=players.get(sender);if(!shooter)return;
+   const sx=shooter.x,sy=shooter.y,a=p.angle;
+   let target=null,best=.12;
+   for(const [id,t] of players){if(id===sender||t.hp<=0)continue;const dx=t.x-sx,dy=t.y-sy,dist=Math.hypot(dx,dy);if(dist>.42)continue;let diff=Math.atan2(Math.sin(Math.atan2(dy,dx)-a),Math.cos(Math.atan2(dy,dx)-a));const side=Math.abs(Math.sin(diff))*dist;if(Math.abs(diff)<.22&&side<best){best=side;target=id;}}
+   hostBroadcast({type:"shot",id:sender,x:sx,y:sy,angle:a});
+   if(target){const t=players.get(target);t.hp=Math.max(0,t.hp-25);hostBroadcast({type:"damage",id:target,hp:t.hp,by:sender});if(t.hp<=0){setTimeout(()=>{if(players.has(target)){t.hp=100;t.x=.15+Math.random()*.7;t.y=.15+Math.random()*.7;hostBroadcast({type:"respawn",id:target,x:t.x,y:t.y,hp:100});}},1800);}}
+ }else if(p.type==="leave"){players.delete(sender);hostBroadcast(p,sender);}
+}
+function receive(p){
+ if(!p||!p.type)return;
+ if(p.type==="waiting"){showOverlay("WAITING FOR ADMIN","You're connected. The match begins when the admin starts the live server.");say("Waiting for admin");}
+ if(p.type==="start"){live=true;players.clear();for(const [id,d] of p.players||[])addPlayer(id,d);if(!players.has(myId))addPlayer(myId,{name:myName,...me});hideOverlay();say("MATCH LIVE");announce("Match started!");}
+ if(p.type==="stop"){live=false;showOverlay("SERVER OFFLINE","The admin stopped the live server.");say("Server offline");}
+ if(p.type==="roster"){for(const [id,d] of p.players||[])addPlayer(id,d)}
+ if(p.type==="move")updatePlayer(p.id,{x:p.x,y:p.y,angle:p.angle,name:p.name});
+ if(p.type==="shot"){shots.push({x:p.x,y:p.y,a:p.angle,t:0});}
+ if(p.type==="damage"&&p.id===myId){me.hp=p.hp;const own=players.get(myId)||{};own.hp=p.hp;players.set(myId,own);if(p.hp<=0)announce("You were tagged! Respawning...");}
+ if(p.type==="damage"&&p.id!==myId){const q=players.get(p.id);if(q)q.hp=p.hp;}
+ if(p.type==="respawn"){updatePlayer(p.id,{x:p.x,y:p.y,hp:p.hp});if(p.id===myId)me.hp=100;}
+ if(p.type==="leave")players.delete(p.id);
+}
+function world(){return {w:canvas.clientWidth,h:canvas.clientHeight}}
+function draw(){
+ const {w,h}=world();ctx.clearRect(0,0,w,h);
+ ctx.fillStyle="#0a1021";ctx.fillRect(0,0,w,h);
+ const tile=48;for(let y=0;y<h;y+=tile)for(let x=0;x<w;x+=tile){ctx.fillStyle=((x/tile+y/tile)%2)?"#101a31":"#111d37";ctx.fillRect(x,y,tile-1,tile-1)}
+ ctx.strokeStyle="#20345a";ctx.lineWidth=1;for(let x=0;x<w;x+=tile){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}for(let y=0;y<h;y+=tile){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ // arena cover
+ for(const [x,y] of [[.22,.25],[.76,.25],[.22,.75],[.76,.75],[.5,.18],[.5,.82]]){ctx.fillStyle="#25345a";ctx.fillRect(x*w-24,y*h-18,48,36);ctx.strokeStyle="#526caa";ctx.strokeRect(x*w-24,y*h-18,48,36)}
+ // central energy core
+ ctx.shadowBlur=22;ctx.shadowColor="#20dfff";ctx.fillStyle="#20dfff";ctx.beginPath();ctx.arc(w/2,h/2,15,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+ for(const [id,p] of players){const x=p.x*w,y=p.y*h;ctx.save();ctx.translate(x,y);ctx.rotate(p.angle||0);ctx.shadowBlur=18;ctx.shadowColor=id==="ADMIN"?"#ff2d78":"#25e9ff";ctx.fillStyle=id==="ADMIN"?"#ff2d78":"#24dfff";ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.fill();ctx.fillStyle="#eafaff";ctx.fillRect(3,-4,19,8);ctx.restore();ctx.shadowBlur=0;
+ ctx.fillStyle="#080b18";ctx.fillRect(x-24,y-29,48,5);ctx.fillStyle=p.hp>50?"#35f0a1":"#ff4a70";ctx.fillRect(x-24,y-29,48*Math.max(0,p.hp||0)/100,5);ctx.fillStyle="#fff";ctx.font="11px system-ui";ctx.textAlign="center";ctx.fillText((p.name||"Player")+(id==="ADMIN"?" ★":""),x,y-35)}
+ shots=shots.filter(s=>s.t<.18);for(const s of shots){s.t+=.016;ctx.save();ctx.translate(s.x*w,s.y*h);ctx.rotate(s.a);ctx.shadowBlur=18;ctx.shadowColor="#ffdc62";ctx.fillStyle="#ffe36a";ctx.fillRect(0,-3,42,6);ctx.restore()}
+ ctx.fillStyle="#dce9ff";ctx.font="12px system-ui";ctx.textAlign="left";ctx.fillText("HYPER STRIKE  /  LIVE ARENA",14,h-14);
+}
+function loop(ts){const dt=Math.min((ts-lastFrame)/1000||0,.04);lastFrame=ts;
+ if(live){let dx=(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0)+stickVec.x;let dy=(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0)+stickVec.y;const len=Math.hypot(dx,dy);if(len){dx/=Math.max(1,len);dy/=Math.max(1,len);me.x=Math.max(.04,Math.min(.96,me.x+dx*dt*.42));me.y=Math.max(.07,Math.min(.93,me.y+dy*dt*.42));}
+ const p=players.get(myId)||{};const angle=Math.atan2(mouse.y-me.y,mouse.x-me.x);me.angle=angle;
+ updatePlayer(myId,{name:myName,...me});
+ if(performance.now()-lastMove>55){lastMove=performance.now();send({type:"move",x:me.x,y:me.y,angle:me.angle,name:myName});}
+ }
+ draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+function aimAt(e){const r=canvas.getBoundingClientRect();mouse.x=(e.clientX-r.left)/r.width;mouse.y=(e.clientY-r.top)/r.height}
+canvas.addEventListener("pointermove",aimAt);
+canvas.addEventListener("pointerdown",e=>{aimAt(e);fire()});
+function fire(){if(!live||performance.now()-lastShot<260)return;lastShot=performance.now();const angle=Math.atan2(mouse.y-me.y,mouse.x-me.x);send({type:"shoot",angle});}
+window.addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;if(e.key===" "){e.preventDefault();fire()}});
+window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+$("fireBtn").addEventListener("pointerdown",e=>{e.preventDefault();fire()});
+$("stick").addEventListener("pointerdown",e=>{$("stick").setPointerCapture(e.pointerId);moveStick(e)});
+$("stick").addEventListener("pointermove",e=>{if(e.buttons)moveStick(e)});
+$("stick").addEventListener("pointerup",()=>{stickVec={x:0,y:0};$("knob").style.transform="translate(0,0)"});
+function moveStick(e){const r=$("stick").getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let x=(e.clientX-cx)/45,y=(e.clientY-cy)/45;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}stickVec={x,y};$("knob").style.transform=`translate(${x*32}px,${y*32}px)`}
+$("connectBtn")?.addEventListener("click",connect);
+$("startServer")?.addEventListener("click",startAdminServer);
+$("startMatch")?.addEventListener("click",startMatch);
+$("stopServer")?.addEventListener("click",stopServer);
+$("copyCode")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(roomCode);say("Room code copied")}catch(e){prompt("Copy room code",roomCode)}});
+if(IS_ADMIN){showOverlay("ADMIN CONTROL","Start the live server, share the room code, then start the match.");say("Admin ready");}
+else{showOverlay("HYPER STRIKE","Enter your name and the room code shared by the admin, then join.");say("Ready to join");}
+window.addEventListener("beforeunload",()=>{if(!IS_ADMIN&&hostConn?.open)hostConn.send({type:"leave",id:myId});});
+</script>
+</body></html>
